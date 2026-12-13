@@ -1,0 +1,57 @@
+---
+import Layout from '@layouts/Layout.astro';
+import Section from '@components/layout/Section.astro';
+import NameMark from '@components/navigation/NameMark.astro';
+import FilterBar from '@components/core/FilterBar.astro';
+import PostRow from '@components/content/PostRow.astro';
+import { SITE } from '@data/site';
+import { KINDS, getWriteups, type WriteupKind } from '@lib/writeups';
+
+const writeups = await getWriteups();
+const kinds = Object.keys(KINDS) as WriteupKind[];
+const options = [
+  { id: 'all' as const, label: 'all', count: writeups.length },
+  ...kinds.map((kind) => ({
+    id: kind,
+    label: KINDS[kind].many,
+    count: writeups.filter((entry) => entry.data.kind === kind).length
+  }))
+];
+
+const byYear = Map.groupBy(writeups, (entry) => String(entry.data.date.getUTCFullYear()));
+const thisYear = String(new Date().getUTCFullYear());
+
+const schema = [
+  {
+    '@type': 'CollectionPage',
+    '@id': `${Astro.url.href}#collection`,
+    name: 'writeups',
+    description: SITE.tagline,
+    url: Astro.url.href
+  }
+];
+---
+
+<Layout title="writeups" description={SITE.tagline} schema={schema}>
+  <NameMark>writeups</NameMark>
+
+  <Section label="filter">
+    <FilterBar options={options} />
+  </Section>
+
+  {writeups.length > 0 ? (
+    [...byYear].map(([year, list]) => (
+      <Section label={year} now={year === thisYear} data-year={year}>
+        <ul class="ag-postlist">
+          {list.map((entry) => (
+            <PostRow doc={entry} data-kind={entry.data.kind} />
+          ))}
+        </ul>
+      </Section>
+    ))
+  ) : (
+    <Section label="empty" statement>
+      No writeups published yet.
+    </Section>
+  )}
+</Layout>

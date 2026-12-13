@@ -1,0 +1,76 @@
+---
+kind: writeup
+title: Auditing a custom allocator state machine in a userland CTF service
+date: 2026-10-04
+dek: Tracing a missed size boundary check in a note-storage binary and documenting the allocator invariants that failed.
+trace: hack-the-box
+facts:
+  category: pwn
+  arch: x86_64 · dynamic
+  mitigations: full relro · pie · nx
+  status: solved
+timeline:
+  - {
+      time: '00:00',
+      delta: '+00:00',
+      tag: triage,
+      text: Audited menu handlers in IDA Pro; located note allocation and edit routines
+    }
+  - {
+      time: '00:19',
+      delta: '+19:00',
+      tag: root cause,
+      text: Found off-by-one null terminator written past chunk payload on max-length input
+    }
+  - {
+      time: '00:44',
+      delta: '+44:00',
+      tag: verification,
+      text: Reproduced metadata corruption in GDB using heap layout inspection
+    }
+  - {
+      time: '01:15',
+      delta: '+01:15',
+      resolved: true,
+      text: Validated boundary fix and documented safe length accounting
+    }
+---
+
+import Timeline from '@components/content/Timeline.astro';
+
+## summary
+
+Userland heap challenges often hinge on subtle mismatches between requested allocation sizes and string-termination logic. In this challenge, the binary maintained an array of fixed-capacity note slots, allocating buffers via `malloc(size)` while reading `size` bytes before appending a trailing `NUL`.
+
+> Boundary bugs rarely look dramatic in source code—a single `buf[len] = 0` on an exact-size allocation is enough to cross into adjacent metadata.
+
+## chronology
+
+<Timeline events={frontmatter.timeline} />
+
+## root cause
+
+In the `edit_note` handler, the user-supplied length was checked against the slot capacity with `<=` rather than reserving one byte for string termination:
+
+```c
+// Vulnerable boundary condition
+if (len <= slots[idx].capacity) {
+    read_exact(slots[idx].ptr, len);
+    slots[idx].ptr[len] = '\0'; // Writes 1 byte past buffer when len == capacity
+}
+```
+
+When `capacity` aligned to a chunk boundary without padding (for example `0x18`, `0x28`, or `0x38` usable bytes on 64-bit), writing `'\0'` at `ptr[len]` cleared the least significant byte of the next chunk's `size` field, altering its `PREV_INUSE` bit and effective size during subsequent coalescing.
+
+## allocator invariants
+
+| invariant      | expected behavior        | observed failure                          |
+| -------------- | ------------------------ | ----------------------------------------- |
+| string bound   | `len < capacity`         | `len <= capacity` allows 1-byte overshoot |
+| `PREV_INUSE`   | tracks prior chunk state | cleared by adjacent NUL write             |
+| size alignment | masked low 3 flag bits   | high size nibble intact, low byte zeroed  |
+
+## remediation
+
+- Allocate `capacity + 1` bytes for NUL-terminated strings or enforce `len < capacity` before calling `read_exact`.
+- Zero-initialize pointers on `free()` and validate slot indices consistently across create, edit, and delete paths.

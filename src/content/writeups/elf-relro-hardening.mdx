@@ -1,0 +1,40 @@
+---
+kind: advisory
+title: Reviewing ELF relocation hardening and GOT immutability under RELRO
+date: 2026-06-22
+dek: Comparing lazy binding, Partial RELRO, and Full RELRO behavior during dynamic symbol resolution on Linux x86_64.
+trace: pwn-rev-foundations
+facts:
+  scope: elf · ld-linux
+  flags: -Wl,-z,relro,-z,now
+  sections: .got · .got.plt · .dynamic
+  status: reference
+---
+
+## context
+
+Dynamic ELF binaries rely on the Global Offset Table (`.got`) and Procedure Linkage Table (`.plt`) to resolve external library symbols at runtime. Whether those tables remain writable after program startup directly shapes a binary's post-bug attack surface.
+
+## comparison
+
+| mode    | link flags            | `.got` permissions | `.got.plt` permissions   | lazy binding |
+| ------- | --------------------- | ------------------ | ------------------------ | ------------ |
+| none    | `-Wl,-z,norelro`      | `rw-`              | `rw-`                    | enabled      |
+| partial | `-Wl,-z,relro`        | `r--` (post-init)  | `rw-`                    | enabled      |
+| full    | `-Wl,-z,relro,-z,now` | `r--`              | merged into `r--` `.got` | disabled     |
+
+## inspection workflow
+
+When triaging a new challenge binary with `checksec` or `readelf`, verify both `GNU_RELRO` segment coverage and `DT_BIND_NOW` in `.dynamic`:
+
+```bash
+readelf -lW ./challenge | grep -E "GNU_RELRO|LOAD"
+readelf -dW ./challenge | grep -E "BIND_NOW|FLAGS"
+```
+
+Under Partial RELRO, `.dynamic` and `.got` are remapped read-only by `ld-linux` right after relocation processing, while `.got.plt` stays writable so `_dl_runtime_resolve` can cache resolved function addresses on first call. Full RELRO resolves all imports eagerly at startup and folds `.got.plt` inside the `GNU_RELRO` page boundary.
+
+## defensive notes
+
+- Always pair `-Wl,-z,relro` with `-Wl,-z,now`; Partial RELRO leaves function pointers in `.got.plt` mutable throughout the process lifetime.
+- Verify toolchain defaults in cross-compiled targets (ARM/AArch64/RISC-V), as embedded toolchains frequently omit `-z now`.

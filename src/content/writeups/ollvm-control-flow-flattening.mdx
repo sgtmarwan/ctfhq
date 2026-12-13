@@ -1,0 +1,40 @@
+---
+kind: note
+title: Deobfuscating OLLVM control-flow flattening and opaque predicates
+date: 2025-11-15
+dek: Field notes on isolating state variables, pruning bogus control flow, and stitching clean CFG blocks in IDA Pro.
+trace: pwn-rev-foundations
+facts:
+  category: rev
+  target: ollvm · fla · bcf
+  tooling: ida pro · binary ninja
+  status: reference
+---
+
+## pattern recognition
+
+Control-flow flattening (`-mllvm -fla`) transforms structured loops and branches into one central switch dispatcher driven by a synthetic `state` variable. Before analyzing function logic, inspect the prologue and back-edges to separate dispatcher scaffolding from real basic blocks.
+
+```
+prologue -> state = INIT_CONST
+              |
+              v
+        [ dispatcher ] <---<---+
+         /    |     \          |
+    case A  case B  case C     |
+        \     |     /          |
+       update state -----------+
+```
+
+## identifying real blocks
+
+- **Prologue predecessors**: only the entry block initializes `state` before entering the dispatcher loop.
+- **State updates**: real functional blocks always end by assigning a constant (or conditional `cmov` between two constants) to `state` right before jumping back to the dispatcher.
+- **Bogus predicates (`-mllvm -bcf`)**: look for redundant global variables initialized to `0` or mathematical tautologies (`(x * (x - 1)) % 2 == 0`) guarding unreachable error paths.
+
+## recovery checklist
+
+1. Mark the dispatcher head and all `switch` jump targets in the decompiler.
+2. Trace each target block statically or via symbolic execution to record `(entry_state -> next_state(s))` transitions.
+3. Patch or re-assemble direct jumps between real blocks so the decompiler recovers native `if`/`while` structures.
+4. Re-run type propagation and stack frame recovery after CFG simplification.

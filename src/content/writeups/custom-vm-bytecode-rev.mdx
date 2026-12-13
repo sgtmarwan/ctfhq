@@ -1,0 +1,88 @@
+---
+kind: writeup
+title: Analyzing a custom register VM with Binary Ninja and Z3
+date: 2026-11-18
+dek: Recovering a 22-opcode bytecode interpreter from a stripped ELF binary and solving its key validation constraints.
+trace: hack-the-box
+facts:
+  category: rev
+  arch: x86_64 · stripped
+  tooling: binary ninja · z3
+  status: solved
+timeline:
+  - {
+      time: '00:00',
+      delta: '+00:00',
+      tag: recon,
+      text: Identified stripped ELF with embedded 4 KB bytecode blob in .rodata
+    }
+  - {
+      time: '00:22',
+      delta: '+22:00',
+      tag: lifting,
+      text: Mapped dispatcher switch table in Binary Ninja HLIL to 22 register opcodes
+    }
+  - {
+      time: '00:49',
+      delta: '+49:00',
+      tag: modeling,
+      text: Translated arithmetic and XOR-rotate blocks into Z3 BitVec equations
+    }
+  - {
+      time: '01:08',
+      delta: '+01:08',
+      resolved: true,
+      text: Solver converged on unique 32-byte input satisfying all VM checks
+    }
+---
+
+import Timeline from '@components/content/Timeline.astro';
+
+## summary
+
+The challenge ships a statically linked, stripped x86_64 binary that reads a 32-byte key from standard input, copies it into a scratchpad buffer, and executes an embedded bytecode program from `.rodata`. Rather than reversing each handler manually by hand-tracing hundreds of instructions, lifting the opcode table lets us treat the bytecode like a clean symbolic specification.
+
+> Once a VM dispatcher is mapped to pure register-to-register state transitions, constraint solving replaces guesswork with algebra.
+
+## chronology
+
+<Timeline events={frontmatter.timeline} />
+
+## bytecode architecture
+
+Inspecting the central `while (vm->running)` loop in Binary Ninja revealed a fixed 4-byte instruction word: one opcode byte followed by destination register, source register, and an immediate operand.
+
+| opcode | mnemonic | semantics                                 |
+| ------ | -------- | ----------------------------------------- |
+| `0x01` | `LOADI`  | `reg[dst] = imm8`                         |
+| `0x04` | `XORR`   | `reg[dst] ^= reg[src]`                    |
+| `0x07` | `ROTL`   | `reg[dst] = rol8(reg[dst], imm & 7)`      |
+| `0x0b` | `ADD8`   | `reg[dst] = (reg[dst] + reg[src]) & 0xff` |
+| `0x16` | `CMPEQ`  | `vm->zf = (reg[dst] == expected[imm])`    |
+
+## constraint model
+
+After dumping the `.rodata` segment, a short Python script decodes each 4-byte instruction into an equivalent `z3.BitVec(8)` expression over the 32 symbolic input bytes:
+
+```python
+from z3 import BitVec, RotateLeft, Solver, sat
+
+flag = [BitVec(f'b_{i}', 8) for i in range(32)]
+regs = [BitVec(f'r_{i}', 8) for i in range(16)]
+solver = Solver()
+
+for byte in flag:
+    solver.add(byte >= 0x20, byte <= 0x7e)
+
+# Example per-block mixing relation lifted from bytecode
+for idx, target in enumerate(expected_digest):
+    mixed = RotateLeft(flag[idx] ^ 0x5a, 3) + (idx * 7)
+    solver.add((mixed & 0xff) == target)
+
+assert solver.check() == sat
+```
+
+## takeaways
+
+- Annotating the VM context structure first makes every handler collapse to two or three readable lines in HLIL.
+- Modeling byte-width wrapping explicitly with 8-bit `BitVec` operations prevents false negatives from Python's arbitrary-precision integers.

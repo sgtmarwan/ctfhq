@@ -1,0 +1,78 @@
+---
+kind: writeup
+title: Tracing a reference-counting lifetime bug in a CTF kernel module
+date: 2025-05-28
+dek: Debugging an ioctl driver inside QEMU to pinpoint an unlocked free path and verify slab isolation fixes.
+trace: pwn-rev-foundations
+facts:
+  category: kernel pwn
+  kernel: linux 6.6 · x86_64
+  mitigations: smep · smap · kaslr
+  status: solved
+timeline:
+  - {
+      time: '00:00',
+      delta: '+00:00',
+      tag: setup,
+      text: Booted challenge bzImage and initramfs inside QEMU with GDB stub attached
+    }
+  - {
+      time: '00:26',
+      delta: '+26:00',
+      tag: analysis,
+      text: Extracted driver .ko from initramfs and audited ioctl command dispatch table
+    }
+  - {
+      time: '00:54',
+      delta: '+54:00',
+      tag: root cause,
+      text: Identified missing mutex guard around device_ctx->buf release on error path
+    }
+  - {
+      time: '01:20',
+      delta: '+01:20',
+      resolved: true,
+      text: Confirmed concurrency race in KASAN build and documented refcount fix
+    }
+---
+
+import Timeline from '@components/content/Timeline.astro';
+
+## summary
+
+Kernel CTF challenges usually bundle a custom `.ko` module inside an `initramfs` image alongside a stripped `bzImage`. This task exposed three `ioctl` commands operating on a shared per-device session object, where concurrent calls exposed a lifetime mismatch between creation and teardown.
+
+## chronology
+
+<Timeline events={frontmatter.timeline} />
+
+## driver structure
+
+Unpacking the `cpio` archive and loading the module with debug symbols revealed how the `ioctl` handler dispatched requests:
+
+| command  | handler         | locking                                             |
+| -------- | --------------- | --------------------------------------------------- |
+| `0x1001` | `ctx_alloc()`   | acquires `ctx_mutex`                                |
+| `0x1002` | `ctx_update()`  | locks `ctx_mutex`, reads user buffer                |
+| `0x1003` | `ctx_release()` | frees `ctx->buf` without zeroing pointer or locking |
+
+## debugging workflow
+
+Attaching `gdb` to QEMU's `-s` stub with `vmlinux` symbols (and KASAN enabled in a local test kernel) isolates lifetime bugs rapidly:
+
+```c
+// Missing synchronization and pointer clearing in teardown path
+static long device_ioctl(struct file *filp, unsigned int cmd, unsigned long arg) {
+    struct dev_ctx *ctx = filp->private_data;
+    if (cmd == CMD_RELEASE) {
+        kfree(ctx->buf); // Leaves ctx->buf dangling if concurrent CMD_UPDATE runs
+        return 0;
+    }
+    return -EINVAL;
+}
+```
+
+## takeaways
+
+- Always audit `unlocked_ioctl` handlers for concurrent access across shared `file->private_data` or global lists.
+- Replace manual `kfree` flags with `refcount_t` / `kref` and clear freed pointers under the same mutex used by readers.

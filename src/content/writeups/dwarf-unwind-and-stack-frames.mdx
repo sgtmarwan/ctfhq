@@ -1,0 +1,33 @@
+---
+kind: note
+title: Reading ELF stack frames, DWARF unwind tables, and CET shadow stacks
+date: 2024-02-19
+dek: Reference notes on .eh_frame CFI opcodes, frame pointer omission, and hardware return-address protection.
+trace: esi-algiers
+facts:
+  category: pwn · rev
+  arch: x86_64 · aarch64
+  sections: .eh_frame · .debug_frame
+  status: reference
+---
+
+## frame layout without rbp
+
+Modern compilers default to `-fomit-frame-pointer` on optimized builds, using `%rsp` offsets tracked via DWARF Call Frame Information (CFI) in `.eh_frame` rather than chaining `%rbp` frames. When reversing stripped binaries, reading `.eh_frame` FDE entries gives exact function bounds even when symbol tables are absent.
+
+```bash
+readelf --debug-dump=frames-interp ./binary | head -n 40
+```
+
+## shadow stack enforcement
+
+Under Intel CET (`IBT` + `SHSTK`), the CPU maintains a separate hardware-protected shadow stack for return addresses alongside the normal data stack:
+
+| mechanism                         | protects                          | failure mode                                        |
+| --------------------------------- | --------------------------------- | --------------------------------------------------- |
+| stack canary (`__stack_chk_fail`) | sequential overflow past locals   | bypassed by non-linear / indexed writes             |
+| `-fomit-frame-pointer`            | `%rbp` chain                      | stack offsets still calculable via `.eh_frame`      |
+| hardware shadow stack (`SHSTK`)   | return `rip` integrity            | raises `#CP` (control-protection fault) on mismatch |
+| indirect branch tracking (`IBT`)  | forward-edge `call`/`jmp` targets | requires `endbr64` at every valid branch target     |
+
+> Knowing which mitigations are enforced at the hardware level versus the compiler level tells you immediately which invariants hold across an entire binary.
