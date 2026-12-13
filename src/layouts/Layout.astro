@@ -3,6 +3,7 @@ import '../../design-system/styles.css';
 import MetaBar from '@components/navigation/MetaBar.astro';
 import SiteFooter from '@components/navigation/SiteFooter.astro';
 import { SITE } from '@data/site';
+import { withBase } from '@lib/paths';
 import { personId } from '@lib/schema';
 
 interface Props {
@@ -18,22 +19,22 @@ const { title, description = SITE.description, type = 'website', schema = [] } =
 
 const fullTitle = title ? `${title} — ${SITE.name}` : `${SITE.name} — ${SITE.role}`;
 const siteUrl = Astro.site ?? Astro.url;
-const origin = siteUrl.origin;
+const siteRoot = new URL(withBase('/'), siteUrl).href;
 const personNodeId = personId(siteUrl);
 
 const person: Record<string, unknown> = {
   '@type': 'Person',
   '@id': personNodeId,
   name: SITE.fullName,
-  url: origin,
+  url: siteRoot,
   ...(SITE.jobTitle ? { jobTitle: SITE.jobTitle } : {}),
   ...(SITE.company ? { worksFor: { '@type': 'Organization', name: SITE.company } } : {}),
   ...(SITE.socials.length > 0 ? { sameAs: SITE.socials.map((s) => s.url) } : {})
 };
 const website = {
   '@type': 'WebSite',
-  '@id': `${origin}/#website`,
-  url: origin,
+  '@id': `${siteRoot}#website`,
+  url: siteRoot,
   name: SITE.name,
   description: SITE.description,
   publisher: { '@id': personNodeId }
@@ -52,13 +53,13 @@ const jsonLd = { '@context': 'https://schema.org', '@graph': [website, person, .
     <meta name="author" content={SITE.fullName} />
     <meta name="generator" content={Astro.generator} />
     <link rel="canonical" href={Astro.url.href} />
-    <link rel="alternate" type="application/rss+xml" title={SITE.name} href="/rss.xml" />
-    <link rel="sitemap" href="/sitemap-index.xml" />
-    <link rel="icon" href="/favicon.ico" sizes="32x32" />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="preload" href="/fonts/Archivo-Variable.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="/fonts/MartianMono-Variable.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="alternate" type="application/rss+xml" title={SITE.name} href={withBase('/rss.xml')} />
+    <link rel="sitemap" href={withBase('/sitemap-index.xml')} />
+    <link rel="icon" href={withBase('/favicon.ico')} sizes="32x32" />
+    <link rel="icon" href={withBase('/favicon.svg')} type="image/svg+xml" />
+    <link rel="apple-touch-icon" href={withBase('/apple-touch-icon.png')} />
+    <link rel="preload" href={withBase('/fonts/Archivo-Variable.woff2')} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={withBase('/fonts/MartianMono-Variable.woff2')} as="font" type="font/woff2" crossorigin />
     <meta property="og:type" content={type} />
     <meta property="og:url" content={Astro.url.href} />
     <meta property="og:title" content={fullTitle} />

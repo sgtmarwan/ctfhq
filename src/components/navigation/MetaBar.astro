@@ -1,23 +1,33 @@
 ---
 import { SITE } from '@data/site';
+import { normalizePath, withBase } from '@lib/paths';
 
-const path = Astro.url.pathname;
-const home = path === '/';
-const current = SITE.nav.find((link) => path === link.href || path.startsWith(`${link.href}/`));
+const currentPath = normalizePath(Astro.url.pathname);
+const homeHref = withBase('/');
+const home = currentPath === normalizePath(homeHref);
+const navItems = SITE.nav.map((link) => {
+  const href = withBase(link.href);
+  const target = normalizePath(href);
+  return {
+    label: link.label,
+    href,
+    current: currentPath === target || currentPath.startsWith(`${target}/`)
+  };
+});
 ---
 
 <header class="ag-meta">
   {home ? (
     <span class="ag-meta__id ag-meta__id--role">{SITE.role}</span>
   ) : (
-    <a class="ag-meta__id" href="/">
+    <a class="ag-meta__id" href={homeHref}>
       {SITE.name}
     </a>
   )}
 
   <nav class="ag-meta__nav" aria-label="primary">
-    {SITE.nav.map((link) => (
-      <a href={link.href} aria-current={link === current ? 'page' : undefined}>
+    {navItems.map((link) => (
+      <a href={link.href} aria-current={link.current ? 'page' : undefined}>
         {link.label}
       </a>
     ))}

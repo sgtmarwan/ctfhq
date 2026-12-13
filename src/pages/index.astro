@@ -11,6 +11,7 @@ import { ABOUT } from '@data/about';
 import { SITE } from '@data/site';
 import { TRACE } from '@data/trace';
 import { traceWindow } from '@lib/trace';
+import { withBase } from '@lib/paths';
 import { getWriteups } from '@lib/writeups';
 import { getContributionLevels } from '@lib/github';
 
@@ -37,7 +38,7 @@ const years = traceWindow();
   {ABOUT.homeStatement && (
     <Section label="about" statement>
       {ABOUT.homeStatement}
-      <ArrowLink slot="foot" href="/about">
+      <ArrowLink slot="foot" href={withBase('/about')}>
         more about me
       </ArrowLink>
     </Section>
@@ -45,7 +46,7 @@ const years = traceWindow();
 
   {latest.length > 0 && (
     <Section label="writeups" layout="full">
-      <ArrowLink slot="action" href="/writeups">
+      <ArrowLink slot="action" href={withBase('/writeups')}>
         all writeups
       </ArrowLink>
       {latest.map((entry, i) => (
@@ -58,7 +59,7 @@ const years = traceWindow();
     <Section label="trace" layout="full">
       <TraceYears slot="aside" years={years} />
       <TraceTimeline years={years} />
-      <ArrowLink slot="foot" href="/trace">
+      <ArrowLink slot="foot" href={withBase('/trace')}>
         full trace
       </ArrowLink>
     </Section>

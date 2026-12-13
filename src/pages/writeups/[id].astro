@@ -7,6 +7,7 @@ import FactGrid from '@components/content/FactGrid.astro';
 import CodeBlock from '@components/content/CodeBlock.astro';
 import { formatDate, isoDate } from '@lib/dates';
 import { getWriteups, readingTime, type Writeup } from '@lib/writeups';
+import { withBase } from '@lib/paths';
 import { personId } from '@lib/schema';
 
 export async function getStaticPaths() {
@@ -42,7 +43,7 @@ const schema = [
     <header class="ag-posthead">
       <div class="ag-posthead__meta">
         <div class="ag-posthead__back">
-          <ArrowLink href="/writeups" back quiet>
+          <ArrowLink href={withBase('/writeups')} back quiet>
             writeups
           </ArrowLink>
         </div>

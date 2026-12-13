@@ -1,4 +1,5 @@
 import { getCollection, type CollectionEntry } from 'astro:content';
+import { withBase } from '@lib/paths';
 
 export type Writeup = CollectionEntry<'writeups'>;
 export type WriteupKind = Writeup['data']['kind'];
@@ -17,7 +18,7 @@ export async function getWriteups(): Promise<Writeup[]> {
 }
 
 export function writeupHref(entry: Writeup): string {
-  return `/writeups/${entry.id}`;
+  return withBase(`/writeups/${entry.id}`);
 }
 
 /** Reading time at 180 words a minute, counting the prose of the raw MDX body and not its imports or component tags. */

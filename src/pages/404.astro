@@ -3,6 +3,7 @@ import Layout from '@layouts/Layout.astro';
 import Section from '@components/layout/Section.astro';
 import NameMark from '@components/navigation/NameMark.astro';
 import ArrowLink from '@components/core/ArrowLink.astro';
+import { withBase } from '@lib/paths';
 ---
 
 <Layout title="404" description="Page not found.">
@@ -10,7 +11,7 @@ import ArrowLink from '@components/core/ArrowLink.astro';
 
   <Section label="status" statement>
     The requested route does not exist or has moved.
-    <ArrowLink slot="foot" href="/">
+    <ArrowLink slot="foot" href={withBase('/')}>
       return home
     </ArrowLink>
   </Section>

@@ -21,16 +21,40 @@ const themeInit = {
   }
 };
 
+const base = '/ctfhq';
+
+/**
+ * Rewrites /fonts/* URLs in design-system/tokens/fonts.css to include Astro's base subpath
+ * during dev and build without breaking standalone design-system/guidelines/*.html files.
+ * @type {import('vite').Plugin}
+ */
+const baseFontUrls = {
+  name: 'base-font-urls',
+  /** @param {string} code @param {string} id */
+  transform(code, id) {
+    if (!base || base === '/' || !id.endsWith('fonts.css')) return null;
+    const cleanBase = base.replace(/\/+$/, '');
+    return {
+      code: code.replaceAll("url('/fonts/", `url('${cleanBase}/fonts/`),
+      map: null
+    };
+  }
+};
+
 export default defineConfig({
   // Update this to your production domain before deploying (or set SITE_URL in CI).
-  site: env.SITE_URL || 'https://sgtmarwan.github.io/ctfhq',
-  base: '/ctfhq/',
+  site: env.SITE_URL || 'https://sgtmarwan.github.io',
+  base,
 
   // Clean URLs without trailing slashes. If using Cloudflare Workers, wrangler.jsonc sets
   // html_handling to drop-trailing-slash so dist/about/index.html is served at /about.
   trailingSlash: 'never',
 
   integrations: [themeInit, mdx(), sitemap()],
+
+  vite: {
+    plugins: [baseFontUrls]
+  },
 
   markdown: {
     // Every h2 in a doc becomes a section on the grid, like the rest of the site.
