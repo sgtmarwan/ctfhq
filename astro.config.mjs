@@ -23,8 +23,8 @@ const themeInit = {
 
 export default defineConfig({
   // Update this to your production domain before deploying (or set SITE_URL in CI).
-  site: env.SITE_URL || 'https://sgtmarwan.github.io',
-  base: '/ctfhq',
+  site: env.SITE_URL || 'https://sgtmarwan.github.io/ctfhq',
+  base: '/ctfhq/',
 
   // Clean URLs without trailing slashes. If using Cloudflare Workers, wrangler.jsonc sets
   // html_handling to drop-trailing-slash so dist/about/index.html is served at /about.
